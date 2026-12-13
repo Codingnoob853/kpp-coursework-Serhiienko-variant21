@@ -24,64 +24,59 @@ public class DeliveryOrderService {
         validate(order);
         requireClient(order.getClientId());
         requireCourier(order.getCourierId());
-
         Shipment shipment = requireShipment(order.getShipmentId());
 
-        double f1 = RiskCalculator.factor1(shipment.getWeight(), 2.0);
-        double f2 = order.getF2() > 0 ? order.getF2() : 50.0;
-        double f3 = order.getF3() > 0 ? order.getF3() : 60.0;
-
-        double riskIndex = RiskCalculator.calculate(f1, f2, f3);
-
-        order.setF1(f1);
-        order.setF2(f2);
-        order.setF3(f3);
-        order.setRiskIndex(riskIndex);
+        recalculateIndicators(order, shipment);
         order.setStatus(OrderStatus.CREATED.name());
 
         dao.add(order);
-        LOG.info("Delivery order added");
+        LOG.info("Delivery order added with status CREATED and riskIndex=" + order.getRiskIndex());
     }
 
     public void update(DeliveryOrder order) throws SQLException {
         if (order == null || order.getId() <= 0) {
             throw new IllegalArgumentException("Invalid order ID for update");
         }
+        DeliveryOrder existing = dao.getById(order.getId());
+        if (existing == null) {
+            throw new IllegalArgumentException("Order with ID " + order.getId() + " not found");
+        }
+
         validate(order);
         requireClient(order.getClientId());
         requireCourier(order.getCourierId());
-
         Shipment shipment = requireShipment(order.getShipmentId());
 
-        double f1 = RiskCalculator.factor1(shipment.getWeight(), 2.0);
-        double f2 = order.getF2();
-        double f3 = order.getF3();
+        // Зберігаємо поточний стан при редагуванні полів (перехід станів відбувається через changeState)
+        order.setStatus(existing.getStatus());
+        recalculateIndicators(order, shipment);
+
+        dao.update(order);
+        LOG.info("Delivery order updated, recalculated riskIndex=" + order.getRiskIndex());
+    }
+
+    private void recalculateIndicators(DeliveryOrder order, Shipment shipment) {
+        double f1 = RiskCalculator.factor1(order.getPlannedHours());
+        double f2 = RiskCalculator.factor2(order.getDelayMinutes());
+        double f3 = RiskCalculator.factor3(shipment.getDeclaredValue());
         double riskIndex = RiskCalculator.calculate(f1, f2, f3);
 
         order.setF1(f1);
         order.setF2(f2);
         order.setF3(f3);
         order.setRiskIndex(riskIndex);
-
-        dao.update(order);
-        LOG.info("Delivery order updated");
-    }
-
-    public void updateStatus(long id, String status) throws SQLException {
-        if (status == null || status.isBlank()) {
-            throw new IllegalArgumentException("Order status must not be blank");
-        }
-        dao.updateStatus(id, status);
-        LOG.info("Updated order ID " + id + " status to " + status);
     }
 
     public static boolean isAllowedTransition(OrderStatus from, OrderStatus to) {
         return (from == OrderStatus.CREATED && to == OrderStatus.ASSIGNED)
-                || (from == OrderStatus.ASSIGNED && to == OrderStatus.DELIVERED)
-                || (from == OrderStatus.DELIVERED && to == OrderStatus.CANCELLED);
+                || (from == OrderStatus.ASSIGNED && to == OrderStatus.IN_TRANSIT)
+                || (from == OrderStatus.IN_TRANSIT && to == OrderStatus.DELIVERED);
     }
 
     public void changeState(long id, OrderStatus next) throws SQLException {
+        if (next == null) {
+            throw new IllegalArgumentException("Target status must not be null");
+        }
         DeliveryOrder current = dao.getById(id);
         if (current == null) {
             throw new IllegalArgumentException("Order with ID " + id + " not found");
@@ -91,7 +86,7 @@ public class DeliveryOrderService {
 
         if (!isAllowedTransition(currentStatus, next)) {
             LOG.warning("Invalid state transition: " + currentStatus + " -> " + next);
-            throw new IllegalArgumentException("Invalid state transition");
+            throw new IllegalArgumentException("Invalid state transition: " + currentStatus + " -> " + next);
         }
 
         dao.updateStatus(id, next.name());
@@ -110,8 +105,14 @@ public class DeliveryOrderService {
         if (order.getOrderDate() == null || order.getOrderDate().isBlank()) {
             throw new IllegalArgumentException("Order date is required");
         }
-        if (order.getTotalCost() < 0) {
-            throw new IllegalArgumentException("Total order cost must not be negative");
+        if (Double.isNaN(order.getTotalCost()) || Double.isInfinite(order.getTotalCost()) || order.getTotalCost() < 0) {
+            throw new IllegalArgumentException("Total order cost must be non-negative");
+        }
+        if (Double.isNaN(order.getPlannedHours()) || Double.isInfinite(order.getPlannedHours()) || order.getPlannedHours() < 0) {
+            throw new IllegalArgumentException("Planned delivery hours must be non-negative");
+        }
+        if (Double.isNaN(order.getDelayMinutes()) || Double.isInfinite(order.getDelayMinutes()) || order.getDelayMinutes() < 0) {
+            throw new IllegalArgumentException("Delay minutes must be non-negative");
         }
     }
 

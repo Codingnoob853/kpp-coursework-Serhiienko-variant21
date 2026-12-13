@@ -30,6 +30,7 @@ public class DeliveryOrderServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         setAccessControlHeaders(resp);
+        req.setCharacterEncoding("UTF-8");
         String action = req.getParameter("action");
 
         try {
@@ -48,6 +49,14 @@ public class DeliveryOrderServlet extends HttpServlet {
 
                 deliveryOrderService.update(order);
                 writeJson(resp, "{\"status\":\"success\",\"message\":\"DeliveryOrder updated successfully\"}");
+
+            } else if ("changeState".equals(action)) {
+                long id = Long.parseLong(req.getParameter("id"));
+                String statusStr = req.getParameter("status");
+                OrderStatus nextStatus = OrderStatus.valueOf(statusStr);
+
+                deliveryOrderService.changeState(id, nextStatus);
+                writeJson(resp, "{\"status\":\"success\",\"message\":\"Order state updated to " + nextStatus.name() + "\"}");
 
             } else if ("delete".equals(action)) {
                 long id = Long.parseLong(req.getParameter("id"));
@@ -77,23 +86,14 @@ public class DeliveryOrderServlet extends HttpServlet {
         if (req.getParameter("orderDate") != null) {
             order.setOrderDate(req.getParameter("orderDate"));
         }
-        if (req.getParameter("status") != null) {
-            order.setStatus(req.getParameter("status"));
-        }
         if (req.getParameter("totalCost") != null) {
             order.setTotalCost(Double.parseDouble(req.getParameter("totalCost")));
         }
-        if (req.getParameter("f1") != null) {
-            order.setF1(Double.parseDouble(req.getParameter("f1")));
+        if (req.getParameter("plannedHours") != null) {
+            order.setPlannedHours(Double.parseDouble(req.getParameter("plannedHours")));
         }
-        if (req.getParameter("f2") != null) {
-            order.setF2(Double.parseDouble(req.getParameter("f2")));
-        }
-        if (req.getParameter("f3") != null) {
-            order.setF3(Double.parseDouble(req.getParameter("f3")));
-        }
-        if (req.getParameter("riskIndex") != null) {
-            order.setRiskIndex(Double.parseDouble(req.getParameter("riskIndex")));
+        if (req.getParameter("delayMinutes") != null) {
+            order.setDelayMinutes(Double.parseDouble(req.getParameter("delayMinutes")));
         }
     }
 
@@ -110,7 +110,7 @@ public class DeliveryOrderServlet extends HttpServlet {
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
         PrintWriter out = resp.getWriter();
-        out.write("{\"error\":\"" + message + "\"}");
+        out.write("{\"error\":\"" + (message == null ? "Unknown error" : message.replace("\"", "'")) + "\"}");
         out.flush();
     }
 

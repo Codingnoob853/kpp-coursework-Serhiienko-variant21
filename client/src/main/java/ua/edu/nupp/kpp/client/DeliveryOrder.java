@@ -8,6 +8,8 @@ public class DeliveryOrder {
     private String orderDate;
     private String status;
     private double totalCost;
+    private double plannedHours;
+    private double delayMinutes;
     private double f1;
     private double f2;
     private double f3;
@@ -17,6 +19,7 @@ public class DeliveryOrder {
 
     public DeliveryOrder(long id, long clientId, long courierId, long shipmentId,
                          String orderDate, String status, double totalCost,
+                         double plannedHours, double delayMinutes,
                          double f1, double f2, double f3, double riskIndex) {
         this.id = id;
         this.clientId = clientId;
@@ -25,6 +28,8 @@ public class DeliveryOrder {
         this.orderDate = orderDate;
         this.status = status;
         this.totalCost = totalCost;
+        this.plannedHours = plannedHours;
+        this.delayMinutes = delayMinutes;
         this.f1 = f1;
         this.f2 = f2;
         this.f3 = f3;
@@ -51,6 +56,12 @@ public class DeliveryOrder {
 
     public double getTotalCost() { return totalCost; }
     public void setTotalCost(double totalCost) { this.totalCost = totalCost; }
+
+    public double getPlannedHours() { return plannedHours; }
+    public void setPlannedHours(double plannedHours) { this.plannedHours = plannedHours; }
+
+    public double getDelayMinutes() { return delayMinutes; }
+    public void setDelayMinutes(double delayMinutes) { this.delayMinutes = delayMinutes; }
 
     public double getF1() { return f1; }
     public void setF1(double f1) { this.f1 = f1; }

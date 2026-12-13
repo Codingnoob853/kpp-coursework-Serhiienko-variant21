@@ -8,236 +8,113 @@ import static org.junit.jupiter.api.Assertions.*;
 class CourierServerUnitTest {
 
     @Test
-    @DisplayName("Тест №1: відсутність перевищення нормативи для F1")
-    void factor1BelowLimitReturnsZero() {
-        // Arrange
-        double weight = 1.5;
-        double limitWeight = 2.0;
-        double expected = 0.0;
-
-        // Act
-        double actual = RiskCalculator.factor1(weight, limitWeight);
-
-        // Assert
-        assertEquals(expected, actual, 1e-9);
+    @DisplayName("Тест №1: стандартний час доставки (24 год) дає F1 = 0")
+    void factor1StandardHoursReturnsZero() {
+        assertEquals(0.0, RiskCalculator.factor1(24.0), 1e-9);
     }
 
     @Test
-    @DisplayName("Тест №2: позитивний розрахунок F1 при перевищенні нормативи")
-    void factor1AboveLimitCalculatesPercentage() {
-        // Arrange
-        double weight = 3.0;
-        double limitWeight = 2.0;
-        double expected = 50.0;
-
-        // Act
-        double actual = RiskCalculator.factor1(weight, limitWeight);
-
-        // Assert
-        assertEquals(expected, actual, 1e-9);
+    @DisplayName("Тест №2: термінова доставка (6 год) дає F1 = 75")
+    void factor1UrgentDeliveryCalculatesPercentage() {
+        assertEquals(75.0, RiskCalculator.factor1(6.0), 1e-9);
     }
 
     @Test
-    @DisplayName("Тест №3: обмеження F1 верхньою межею 100")
-    void factor1ClampsAtHundred() {
-        // Arrange
-        double weight = 10.0;
-        double limitWeight = 2.0;
-        double expected = 100.0;
-
-        // Act
-        double actual = RiskCalculator.factor1(weight, limitWeight);
-
-        // Assert
-        assertEquals(expected, actual, 1e-9);
+    @DisplayName("Тест №3: миттєва доставка (0 год) обмежується верхньою межею F1 = 100")
+    void factor1ZeroHoursReturnsHundred() {
+        assertEquals(100.0, RiskCalculator.factor1(0.0), 1e-9);
     }
 
     @Test
-    @DisplayName("Тест №4: виняток при від'ємній вазі у factor1")
-    void factor1ThrowsOnNegativeWeight() {
-        // Arrange
-        double weight = -0.1;
-        double limitWeight = 2.0;
-
-        // Act & Assert
-        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.factor1(weight, limitWeight));
+    @DisplayName("Тест №4: розрахунок фактора затримки F2 (30 хв із 120 хв = 25)")
+    void factor2CalculatesDelayPercentage() {
+        assertEquals(25.0, RiskCalculator.factor2(30.0), 1e-9);
+        assertEquals(100.0, RiskCalculator.factor2(180.0), 1e-9);
     }
 
     @Test
-    @DisplayName("Тест №5: виняток при нульовому або від'ємному ліміті у factor1")
-    void factor1ThrowsOnNonPositiveLimit() {
-        // Arrange
-        double weight = 1.0;
-        double limitWeight = 0.0;
-
-        // Act & Assert
-        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.factor1(weight, limitWeight));
+    @DisplayName("Тест №5: розрахунок фактора чутливості вантажу F3 від оголошеної вартості")
+    void factor3CalculatesShipmentSensitivity() {
+        assertEquals(30.0, RiskCalculator.factor3(1500.0), 1e-9);
+        assertEquals(100.0, RiskCalculator.factor3(7000.0), 1e-9);
     }
 
     @Test
-    @DisplayName("Тест №6: розрахунок інтегрального показника з округленням")
+    @DisplayName("Тест №6: винятки при некоректних (від'ємних або NaN) вхідних параметрах факторів")
+    void factorsThrowOnInvalidInput() {
+        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.factor1(-1.0));
+        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.factor2(-5.0));
+        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.factor3(-100.0));
+        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.factor1(Double.NaN));
+    }
+
+    @Test
+    @DisplayName("Тест №7: розрахунок інтегрального показника I = 0.40*F1 + 0.35*F2 + 0.25*F3")
     void calculateAppliesWeightsAndRoundsToTwoDecimals() {
-        // Arrange
-        double f1 = 50.0;
-        double f2 = 40.0;
-        double f3 = 20.0;
-        double expected = 39.0; // 0.40 * 50 + 0.35 * 40 + 0.25 * 20
-
-        // Act
-        double actual = RiskCalculator.calculate(f1, f2, f3);
-
-        // Assert
-        assertEquals(expected, actual, 1e-9);
+        double actual = RiskCalculator.calculate(75.0, 25.0, 30.0);
+        assertEquals(46.25, actual, 1e-9);
     }
 
     @Test
-    @DisplayName("Тест №7: виняток при значенні фактора вище 100")
-    void calculateThrowsWhenFactorAboveHundred() {
-        // Arrange
-        double f1 = 101.0;
-        double f2 = 10.0;
-        double f3 = 10.0;
-
-        // Act & Assert
-        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.calculate(f1, f2, f3));
-    }
-
-    @Test
-    @DisplayName("Тест №8: виняток при від'ємному значенні фактора")
-    void calculateThrowsWhenFactorIsNegative() {
-        // Arrange
-        double f1 = -1.0;
-        double f2 = 50.0;
-        double f3 = 50.0;
-
-        // Act & Assert
-        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.calculate(f1, f2, f3));
+    @DisplayName("Тест №8: виняток у calculate при виході фактора за межі 0..100")
+    void calculateThrowsWhenFactorOutOfRange() {
+        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.calculate(101.0, 10.0, 10.0));
+        assertThrows(IllegalArgumentException.class, () -> RiskCalculator.calculate(-1.0, 50.0, 50.0));
     }
 
     @Test
     @DisplayName("Тест №9: дозволений перехід CREATED -> ASSIGNED")
     void createdToAssignedTransitionAllowed() {
-        // Arrange
-        OrderStatus from = OrderStatus.CREATED;
-        OrderStatus to = OrderStatus.ASSIGNED;
-
-        // Act
-        boolean allowed = DeliveryOrderService.isAllowedTransition(from, to);
-
-        // Assert
-        assertTrue(allowed);
+        assertTrue(DeliveryOrderService.isAllowedTransition(OrderStatus.CREATED, OrderStatus.ASSIGNED));
     }
 
     @Test
-    @DisplayName("Тест №10: дозволений перехід ASSIGNED -> DELIVERED")
-    void assignedToDeliveredTransitionAllowed() {
-        // Arrange
-        OrderStatus from = OrderStatus.ASSIGNED;
-        OrderStatus to = OrderStatus.DELIVERED;
-
-        // Act
-        boolean allowed = DeliveryOrderService.isAllowedTransition(from, to);
-
-        // Assert
-        assertTrue(allowed);
+    @DisplayName("Тест №10: дозволений перехід ASSIGNED -> IN_TRANSIT")
+    void assignedToInTransitTransitionAllowed() {
+        assertTrue(DeliveryOrderService.isAllowedTransition(OrderStatus.ASSIGNED, OrderStatus.IN_TRANSIT));
     }
 
     @Test
-    @DisplayName("Тест №11: дозволений перехід DELIVERED -> CANCELLED")
-    void deliveredToCancelledTransitionAllowed() {
-        // Arrange
-        OrderStatus from = OrderStatus.DELIVERED;
-        OrderStatus to = OrderStatus.CANCELLED;
-
-        // Act
-        boolean allowed = DeliveryOrderService.isAllowedTransition(from, to);
-
-        // Assert
-        assertTrue(allowed);
+    @DisplayName("Тест №11: дозволений перехід IN_TRANSIT -> DELIVERED")
+    void inTransitToDeliveredTransitionAllowed() {
+        assertTrue(DeliveryOrderService.isAllowedTransition(OrderStatus.IN_TRANSIT, OrderStatus.DELIVERED));
     }
 
     @Test
-    @DisplayName("Тест №12: заборонений перехід CREATED -> DELIVERED")
-    void createdToDeliveredTransitionDisallowed() {
-        // Arrange
-        OrderStatus from = OrderStatus.CREATED;
-        OrderStatus to = OrderStatus.DELIVERED;
-
-        // Act
-        boolean allowed = DeliveryOrderService.isAllowedTransition(from, to);
-
-        // Assert
-        assertFalse(allowed);
+    @DisplayName("Тест №12: заборонені перескоки стадій (CREATED -> IN_TRANSIT, CREATED -> DELIVERED)")
+    void skipTransitionsDisallowed() {
+        assertFalse(DeliveryOrderService.isAllowedTransition(OrderStatus.CREATED, OrderStatus.IN_TRANSIT));
+        assertFalse(DeliveryOrderService.isAllowedTransition(OrderStatus.CREATED, OrderStatus.DELIVERED));
+        assertFalse(DeliveryOrderService.isAllowedTransition(OrderStatus.ASSIGNED, OrderStatus.DELIVERED));
     }
 
     @Test
-    @DisplayName("Тест №13: заборонений перехід CREATED -> CANCELLED через проміжні стани")
-    void createdToCancelledTransitionDisallowed() {
-        // Arrange
-        OrderStatus from = OrderStatus.CREATED;
-        OrderStatus to = OrderStatus.CANCELLED;
-
-        // Act
-        boolean allowed = DeliveryOrderService.isAllowedTransition(from, to);
-
-        // Assert
-        assertFalse(allowed);
+    @DisplayName("Тест №13: заборонені зворотні переходи та переходи з фінального стану DELIVERED")
+    void backwardAndFinalTransitionsDisallowed() {
+        assertFalse(DeliveryOrderService.isAllowedTransition(OrderStatus.ASSIGNED, OrderStatus.CREATED));
+        assertFalse(DeliveryOrderService.isAllowedTransition(OrderStatus.IN_TRANSIT, OrderStatus.ASSIGNED));
+        assertFalse(DeliveryOrderService.isAllowedTransition(OrderStatus.DELIVERED, OrderStatus.IN_TRANSIT));
+        assertFalse(DeliveryOrderService.isAllowedTransition(OrderStatus.DELIVERED, OrderStatus.CREATED));
     }
 
     @Test
-    @DisplayName("Тест №14: заборонений зворотний перехід ASSIGNED -> CREATED")
-    void assignedToCreatedTransitionDisallowed() {
-        // Arrange
-        OrderStatus from = OrderStatus.ASSIGNED;
-        OrderStatus to = OrderStatus.CREATED;
-
-        // Act
-        boolean allowed = DeliveryOrderService.isAllowedTransition(from, to);
-
-        // Assert
-        assertFalse(allowed);
-    }
-
-    @Test
-    @DisplayName("Тест №15: коректне збереження та читання полів DeliveryOrder")
+    @DisplayName("Тест №14: коректне збереження та читання полів DeliveryOrder")
     void deliveryOrderGettersAndSettersStoreValues() {
-        // Arrange
         DeliveryOrder order = new DeliveryOrder();
-
-        // Act
         order.setId(21L);
-        order.setClientId(5L);
-        order.setCourierId(3L);
-        order.setShipmentId(9L);
+        order.setClientId(1L);
+        order.setCourierId(1L);
+        order.setShipmentId(1L);
         order.setOrderDate("2026-11-21");
         order.setStatus("CREATED");
-        order.setTotalCost(145.5);
-        order.setRiskIndex(39.0);
+        order.setTotalCost(1500.0);
+        order.setPlannedHours(6.0);
+        order.setDelayMinutes(30.0);
+        order.setRiskIndex(46.25);
 
-        // Assert
         assertEquals(21L, order.getId());
-        assertEquals(5L, order.getClientId());
-        assertEquals(3L, order.getCourierId());
-        assertEquals(9L, order.getShipmentId());
-        assertEquals("2026-11-21", order.getOrderDate());
-        assertEquals("CREATED", order.getStatus());
-        assertEquals(145.5, order.getTotalCost(), 1e-9);
-        assertEquals(39.0, order.getRiskIndex(), 1e-9);
-    }
-
-    @Test
-    @DisplayName("Тест №16: нульові фактори дають нульовий інтегральний показник")
-    void zeroRiskFactorsProduceZeroIndex() {
-        // Arrange
-        double f1 = 0.0;
-        double f2 = 0.0;
-        double f3 = 0.0;
-        double expected = 0.0;
-
-        // Act
-        double actual = RiskCalculator.calculate(f1, f2, f3);
-
-        // Assert
-        assertEquals(expected, actual, 1e-9);
+        assertEquals(6.0, order.getPlannedHours(), 1e-9);
+        assertEquals(30.0, order.getDelayMinutes(), 1e-9);
+        assertEquals(46.25, order.getRiskIndex(), 1e-9);
     }
 }

@@ -32,7 +32,7 @@ CREATE TABLE courier (
                          status VARCHAR(30)
 );
 
--- 3. Створення залежної таблиці замовлень (delivery_order) з підтримкою інтегрального показника та життєвого циклу
+-- 3. Створення залежної таблиці замовлень (delivery_order) з підтримкою інтегрального показника та 4-станного життєвого циклу
 CREATE TABLE delivery_order (
                                 id BIGINT AUTO_INCREMENT PRIMARY KEY,
                                 shipment_id BIGINT NOT NULL,
@@ -41,6 +41,8 @@ CREATE TABLE delivery_order (
                                 order_date VARCHAR(50) NOT NULL,
                                 status VARCHAR(30) NOT NULL,
                                 total_cost DOUBLE NOT NULL,
+                                planned_hours DOUBLE NOT NULL,
+                                delay_minutes DOUBLE NOT NULL,
                                 f1 DOUBLE NOT NULL,
                                 f2 DOUBLE NOT NULL,
                                 f3 DOUBLE NOT NULL,
@@ -68,6 +70,6 @@ INSERT INTO courier (full_name, phone, vehicle_type, status) VALUES
                                                                  ('Бондаренко Андрій Петрович', '+380509990011', 'Електросамокат', 'АКТИВНИЙ');
 
 -- Додаємо замовлення доставок (з урахуванням розрахованих факторів та інтегрального показника)
-INSERT INTO delivery_order (shipment_id, client_id, courier_id, order_date, status, total_cost, f1, f2, f3, risk_index) VALUES
-                                                                                                                            (1, 1, 1, '2026-11-01 12:00:00', 'CREATED', 1500.0, 52.0, 60.0, 70.0, 59.3),
-                                                                                                                            (2, 2, 2, '2026-11-01 14:00:00', 'CREATED', 550.0, 30.0, 40.0, 50.0, 39.5);
+INSERT INTO delivery_order (shipment_id, client_id, courier_id, order_date, status, total_cost, planned_hours, delay_minutes, f1, f2, f3, risk_index) VALUES
+                                                                                                                                                          (1, 1, 1, '2026-11-01 12:00:00', 'CREATED', 1500.0, 6.0, 30.0, 75.0, 25.0, 30.0, 46.25),
+                                                                                                                                                          (2, 2, 2, '2026-11-01 14:00:00', 'CREATED', 550.0, 12.0, 0.0, 50.0, 0.0, 11.0, 22.75);

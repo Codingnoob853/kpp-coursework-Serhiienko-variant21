@@ -9,23 +9,23 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public class ImportDeliveriesTask extends Task<Integer> {
+public class ImportShipmentsTask extends Task<Integer> {
 
-    private static final Logger LOGGER = Logger.getLogger(ImportDeliveriesTask.class.getName());
-    private static final String EXPECTED_HEADER = "client_id;courier_id;shipment_id;order_date;total_cost";
+    private static final Logger LOGGER = Logger.getLogger(ImportShipmentsTask.class.getName());
+    private static final String EXPECTED_HEADER = "tracking_number;weight;declared_value;description";
 
     private final Path csvPath;
     private final HttpDeliveryClient apiClient;
 
-    public ImportDeliveriesTask(Path csvPath, HttpDeliveryClient apiClient) {
+    public ImportShipmentsTask(Path csvPath, HttpDeliveryClient apiClient) {
         this.csvPath = csvPath;
         this.apiClient = apiClient;
     }
 
     @Override
     protected Integer call() throws Exception {
-        LOGGER.info("Starting background CSV import from file: " + csvPath);
-        updateMessage("Читання CSV-файлу...");
+        LOGGER.info("Starting background CSV import of shipments from file: " + csvPath);
+        updateMessage("Читання CSV-файлу відправлень...");
         updateProgress(0, 1);
 
         if (csvPath == null || !Files.exists(csvPath) || !Files.isReadable(csvPath)) {
@@ -53,7 +53,6 @@ public class ImportDeliveriesTask extends Task<Integer> {
         if (total == 0) {
             updateProgress(1, 1);
             updateMessage("Немає рядків для імпорту.");
-            LOGGER.info("CSV file contains only a header; no data rows to import.");
             return 0;
         }
 
@@ -72,44 +71,36 @@ public class ImportDeliveriesTask extends Task<Integer> {
             String line = dataLines.get(i);
             String[] fields = line.split(";", -1);
 
-            if (fields.length != 5) {
+            if (fields.length != 4) {
                 skipped++;
                 processed++;
-                LOGGER.warning("Row " + fileLineNumber + " skipped: expected 5 fields, got " + fields.length);
+                LOGGER.warning("Row " + fileLineNumber + " skipped: expected 4 fields, got " + fields.length);
                 updateProgress(processed, total);
                 updateMessage("Опрацьовано " + processed + " із " + total + " (успішно: " + imported + ", пропущено: " + skipped + ")");
                 continue;
             }
 
             try {
-                long clientId = Long.parseLong(fields[0].trim());
-                long courierId = Long.parseLong(fields[1].trim());
-                long shipmentId = Long.parseLong(fields[2].trim());
-                String orderDate = fields[3].trim();
-                double totalCost = Double.parseDouble(fields[4].trim());
+                String trackingNumber = fields[0].trim();
+                double weight = Double.parseDouble(fields[1].trim().replace(",", "."));
+                double declaredValue = Double.parseDouble(fields[2].trim().replace(",", "."));
+                String description = fields[3].trim();
 
-                if (orderDate.isEmpty()) {
-                    throw new IllegalArgumentException("Empty order_date field");
+                if (trackingNumber.isEmpty() || description.isEmpty()) {
+                    throw new IllegalArgumentException("Tracking number and description must not be empty");
+                }
+                if (Double.isNaN(weight) || Double.isInfinite(weight) || weight <= 0) {
+                    throw new IllegalArgumentException("Weight must be positive");
+                }
+                if (Double.isNaN(declaredValue) || Double.isInfinite(declaredValue) || declaredValue < 0) {
+                    throw new IllegalArgumentException("Declared value must be non-negative");
                 }
 
-                DeliveryOrder order = new DeliveryOrder();
-                order.setClientId(clientId);
-                order.setCourierId(courierId);
-                order.setShipmentId(shipmentId);
-                order.setOrderDate(orderDate);
-                order.setTotalCost(totalCost);
-
-                apiClient.addOrder(
-                        order.getClientId(),
-                        order.getCourierId(),
-                        order.getShipmentId(),
-                        order.getOrderDate(),
-                        order.getTotalCost()
-                );
+                apiClient.addShipment(trackingNumber, weight, description, declaredValue);
 
                 imported++;
                 processed++;
-                LOGGER.info("Row " + fileLineNumber + " imported successfully (clientId=" + clientId + ", shipmentId=" + shipmentId + ")");
+                LOGGER.info("Row " + fileLineNumber + " imported successfully (trackingNumber=" + trackingNumber + ")");
             } catch (NumberFormatException ex) {
                 skipped++;
                 processed++;
@@ -127,7 +118,7 @@ public class ImportDeliveriesTask extends Task<Integer> {
             updateMessage("Опрацьовано " + processed + " із " + total + " (успішно: " + imported + ", пропущено: " + skipped + ")");
         }
 
-        LOGGER.info("CSV import finished. Processed: " + processed + ", imported: " + imported + ", skipped: " + skipped);
+        LOGGER.info("Shipments CSV import finished. Processed: " + processed + ", imported: " + imported + ", skipped: " + skipped);
         return imported;
     }
 }

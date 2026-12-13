@@ -10,8 +10,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -31,7 +29,6 @@ public class HttpDeliveryClient {
         return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
     }
 
-    // Універсальний GET-запит для отримання списків чи даних
     protected <T> List<T> getList(String endpoint, Class<T> clazz) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(BASE + endpoint))
@@ -48,7 +45,6 @@ public class HttpDeliveryClient {
         return mapper.readValue(response.body(), listType);
     }
 
-    // Універсальний POST-запит із параметрами (x-www-form-urlencoded)
     protected String post(String endpoint, Map<String, String> params) throws IOException, InterruptedException {
         StringBuilder body = new StringBuilder();
         boolean first = true;
@@ -125,14 +121,16 @@ public class HttpDeliveryClient {
         ));
     }
 
-    public String addOrder(long clientId, long courierId, long shipmentId, String orderDate, double totalCost) throws IOException, InterruptedException {
+    public String addOrder(long clientId, long courierId, long shipmentId, String orderDate, double totalCost, double plannedHours, double delayMinutes) throws IOException, InterruptedException {
         return post("/delivery-orders", Map.of(
                 "action", "add",
                 "clientId", String.valueOf(clientId),
                 "courierId", String.valueOf(courierId),
                 "shipmentId", String.valueOf(shipmentId),
                 "orderDate", orderDate,
-                "totalCost", String.valueOf(totalCost)
+                "totalCost", String.valueOf(totalCost),
+                "plannedHours", String.valueOf(plannedHours),
+                "delayMinutes", String.valueOf(delayMinutes)
         ));
     }
 
@@ -145,6 +143,50 @@ public class HttpDeliveryClient {
                 "phone", phone,
                 "email", email,
                 "address", address
+        ));
+    }
+
+    public String updateCourier(long id, String fullName, String phone, String vehicleType, String status) throws IOException, InterruptedException {
+        return post("/couriers", Map.of(
+                "action", "update",
+                "id", String.valueOf(id),
+                "fullName", fullName,
+                "phone", phone,
+                "vehicleType", vehicleType,
+                "status", status
+        ));
+    }
+
+    public String updateShipment(long id, String trackingNumber, double weight, String description, double declaredValue) throws IOException, InterruptedException {
+        return post("/shipments", Map.of(
+                "action", "update",
+                "id", String.valueOf(id),
+                "trackingNumber", trackingNumber,
+                "weight", String.valueOf(weight),
+                "description", description,
+                "declaredValue", String.valueOf(declaredValue)
+        ));
+    }
+
+    public String updateOrder(long id, long clientId, long courierId, long shipmentId, String orderDate, double totalCost, double plannedHours, double delayMinutes) throws IOException, InterruptedException {
+        return post("/delivery-orders", Map.of(
+                "action", "update",
+                "id", String.valueOf(id),
+                "clientId", String.valueOf(clientId),
+                "courierId", String.valueOf(courierId),
+                "shipmentId", String.valueOf(shipmentId),
+                "orderDate", orderDate,
+                "totalCost", String.valueOf(totalCost),
+                "plannedHours", String.valueOf(plannedHours),
+                "delayMinutes", String.valueOf(delayMinutes)
+        ));
+    }
+
+    public String changeOrderState(long id, String nextStatus) throws IOException, InterruptedException {
+        return post("/delivery-orders", Map.of(
+                "action", "changeState",
+                "id", String.valueOf(id),
+                "status", nextStatus
         ));
     }
 
@@ -175,48 +217,5 @@ public class HttpDeliveryClient {
                 "action", "delete",
                 "id", String.valueOf(id)
         ));
-    }
-
-    // --- Базовий послідовний CSV-імпорт (Пункти 10.3 - 10.8) ---
-    public void importDeliveriesCsv() {
-        Path filePath = Path.of("sample-data", "deliveries.csv");
-
-        try {
-            List<String> lines = Files.readAllLines(filePath, StandardCharsets.UTF_8);
-
-            if (lines.isEmpty()) {
-                System.out.println("CSV file is empty.");
-                return;
-            }
-
-            // Пропускаємо заголовок (індекс 0), беремо перший тестовий рядок (індекс 1)
-            if (lines.size() > 1) {
-                String testLine = lines.get(1);
-                String[] fields = testLine.split(";");
-
-                if (fields.length != 6) {
-                    System.out.println("Invalid row format in CSV file.");
-                    return;
-                }
-
-                // Перетворення полів до потрібних типів (згідно з пунктом 10.6)
-                long deliveryId = Long.parseLong(fields[0].trim());
-                long courierId = Long.parseLong(fields[1].trim());
-                String clientName = fields[2].trim();
-                String deliveryAddress = fields[3].trim();
-                String status = fields[4].trim();
-                double cost = Double.parseDouble(fields[5].trim().replace(",", "."));
-
-                // Передача розпарсених даних на сервер через POST (пункт 10.8)
-                // Використовуємо дані з файлу (наприклад, courierId, deliveryId як shipmentId, поточну дату і вартість)
-                // Увага: переконайся, що такий courierId та shipmentId існують в базі, щоб уникнути помилки зовнішніх ключів
-                String serverResponse = addOrder(1L, courierId, deliveryId, "2026-10-26", cost);
-
-                System.out.println("Successfully imported and sent to server. Client: " + clientName + ", Server response: " + serverResponse);
-            }
-
-        } catch (IOException | InterruptedException e) {
-            e.printStackTrace();
-        }
     }
 }
